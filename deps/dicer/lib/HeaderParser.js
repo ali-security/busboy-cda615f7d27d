@@ -72,6 +72,10 @@ HeaderParser.prototype._parseHeader = function () {
 
   for (var i = 0; i < len; ++i) { // eslint-disable-line no-var
     if (lines[i].length === 0) { continue }
+
+    // Reject bare line breaks instead of exposing them in parsed values
+    if (lines[i].includes('\r') || lines[i].includes('\n')) { return }
+
     if (lines[i][0] === '\t' || lines[i][0] === ' ') {
       // folded header content
       // RFC2822 says to just remove the CRLF and not the whitespace following

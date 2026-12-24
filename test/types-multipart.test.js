@@ -720,3 +720,50 @@ test('multipart parser accepts prototype property names', async t => {
     }
   }
 })
+
+test('multipart parser rejects bare CR or LF in disposition parameters', async t => {
+  const boundary = 'barecrlf'
+  const dispositionValues = [
+    'form-data; name="field\rname"',
+    'form-data; name="field\nname"',
+    'form-data; name="field"; filename="file\rname.txt"',
+    'form-data; name="field"; filename="file\nname.txt"',
+    "form-data; name*=utf-8''field%0Dname",
+    "form-data; name*=utf-8''field%0Aname",
+    "form-data; name=field; filename*=utf-8''file%0Dname.txt",
+    "form-data; name=field; filename*=utf-8''file%0Aname.txt"
+  ]
+
+  function buildBody (parts) {
+    const sep = '--' + boundary
+    return sep + '\r\n' + parts.map(function (p) {
+      return p.join('\r\n')
+    }).join('\r\n' + sep + '\r\n') + '\r\n' + sep + '--\r\n'
+  }
+
+  for (const disposition of dispositionValues) {
+    const body = buildBody([[
+      `Content-Disposition: ${disposition}`,
+      '',
+      'value'
+    ]])
+    const busboy = new Busboy({
+      headers: { 'content-type': 'multipart/form-data; boundary=' + boundary }
+    })
+    let emitted = false
+    busboy.on('field', () => { emitted = true })
+    busboy.on('file', (_field, stream) => {
+      emitted = true
+      stream.resume()
+    })
+
+    const finished = new Promise((resolve, reject) => {
+      busboy.once('finish', resolve)
+      busboy.once('error', reject)
+    })
+
+    busboy.end(Buffer.from(body, 'binary'))
+    await finished
+    t.equal(emitted, false, `no part emitted for ${JSON.stringify(disposition)}`)
+  }
+})
