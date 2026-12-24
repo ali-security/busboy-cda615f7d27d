@@ -177,7 +177,7 @@ test('dicer-headerparser', t => {
       parser.on('header', function (header) {
         t.ok(!fired, `${v.what}: Header event fired more than once`)
         fired = true
-        t.strictSame(header,
+        t.strictSame({ ...header },
           v.expected,
           `${v.what}: Parsed result mismatch`)
       })
@@ -189,4 +189,18 @@ test('dicer-headerparser', t => {
       t.pass()
     })
   })
+})
+
+test('dicer-headerparser protects prototype property names', t => {
+  for (const name of ['__proto__', 'constructor']) {
+    const parser = new HeaderParser()
+    let header
+
+    parser.on('header', value => { header = value })
+    parser.push(`${name}: injected\r\n\r\n`)
+
+    t.equal(Object.getPrototypeOf(header), null)
+    t.strictSame(header[name], ['injected'])
+  }
+  t.end()
 })

@@ -676,3 +676,47 @@ tests.forEach((v) => {
     busboy.end()
   })
 })
+
+test('multipart parser accepts prototype property names', async t => {
+  const { Readable } = require('stream')
+  const boundary = 'prototypeheader'
+  const names = ['__proto__', 'constructor']
+
+  function buildBody (parts) {
+    const sep = '--' + boundary
+    return sep + '\r\n' + parts.map(function (p) {
+      return p.join('\r\n')
+    }).join('\r\n' + sep + '\r\n') + '\r\n' + sep + '--\r\n'
+  }
+
+  for (const name of names) {
+    const body = buildBody([[
+      'Content-Disposition: form-data; name="field"',
+      `${name}: injected`,
+      '',
+      'value'
+    ]])
+
+    for (const piped of [false, true]) {
+      const busboy = new Busboy({
+        headers: { 'content-type': 'multipart/form-data; boundary=' + boundary }
+      })
+      let field
+      busboy.on('field', (key, value) => { field = [key, value] })
+
+      const finished = new Promise((resolve, reject) => {
+        busboy.once('finish', resolve)
+        busboy.once('error', reject)
+      })
+
+      if (piped) {
+        Readable.from([Buffer.from(body, 'utf8')]).pipe(busboy)
+      } else {
+        busboy.end(Buffer.from(body, 'utf8'))
+      }
+
+      await finished
+      t.strictSame(field, ['field', 'value'])
+    }
+  }
+})
